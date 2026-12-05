@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Physics of Black Holes — 20-Slide Interactive 3D Presentation</title>
+
+  <!-- Google Fonts: Barlow Condensed, DM Sans, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#040508',
+            ivory: '#F4F6FA',
+            slateMuted: '#94A0B8',
+            amberAcc: '#F59E0B',
+            amberHot: '#FF8C32',
+            iceBlue: '#38BDF8',
+          },
+          fontFamily: {
+            display: ['"Barlow Condensed"', 'sans-serif'],
+            sans: ['"DM Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #040508;
+      color: #F4F6FA;
+      font-family: 'DM Sans', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Persistent Full-Viewport WebGL Ray-Marched Black Hole Canvas */
+    #bh-webgl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* Subtle Cinematic Vignette for Editorial Contrast */
+    #vignette-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, rgba(4, 5, 8, 0.0) 32%, rgba(4, 5, 8, 0.68) 100%);
+    }
+
+    /* 3D Perspective Stage */
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      perspective: 1400px;
+      overflow: hidden;
+      z-index: 2;
+    }
+
+    /* Slide Scene Container & Z-Axis Depth Transitions */
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5rem 4rem 5.5rem 4rem;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translate3d(0, 0, -220px) scale(0.95);
+      filter: blur(8px);
+      transition:
+        opacity 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.88s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 0.88s;
+      transform-style: preserve-3d;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translate3d(0, 0, 0) scale(1);
+      filter: blur(0px);
+      transition:
+        opacity 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.88s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 0s linear 0s;
+    }
+
+    .slide.exiting-forward {
+      opacity: 0;
+      transform: translate3d(0, 0, 200px) scale(1.05);
+      filter: blur(9px);
+    }
+
+    .slide.exiting-backward {
+      opacity: 0;
+      transform: translate3d(0, 0, -240px) scale(0.93);
+      filter: blur(9px);
+    }
+
+    .scene-inner {
+      width: 100%;
+      max-width: 1340px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    .parallax-layer {
+      will-change: transform;
+      transform-style: preserve-3d;
+    }
+
+    /* Glassmorphic Panels */
+    .glass-panel {
+      background: rgba(7, 10, 18, 0.58);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(244, 246, 250, 0.11);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    /* Staggered Reveal Animations */
+    .reveal-mask {
+      overflow: hidden;
+      display: block;
+    }
+
+    .reveal-item {
+      opacity: 0;
+      transform: translate3d(0, 24px, 0);
+      transition:
+        opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slide.active .reveal-item {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    .slide.active .delay-1 { transition-delay: 0.08s; }
+    .slide.active .delay-2 { transition-delay: 0.18s; }
+    .slide.active .delay-3 { transition-delay: 0.28s; }
+    .slide.active .delay-4 { transition-delay: 0.38s; }
+    .slide.active .delay-5 { transition-delay: 0.48s; }
+
+    /* Interactive Anatomy Hotspot Pins */
+    .hotspot-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+      z-index: 10;
+    }
+    .hotspot-pin:hover, .hotspot-pin.active {
+      transform: translate(-50%, -50%) scale(1.18);
+    }
+    .hotspot-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #F59E0B;
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.25), 0 0 18px rgba(245, 158, 11, 0.9);
+      margin: 0 auto;
+    }
+    .hotspot-pin.active .hotspot-dot {
+      background: #F4F6FA;
+      box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.35), 0 0 22px rgba(56, 189, 248, 0.95);
+    }
+
+    /* Interactive Mass Spectrum Cards */
+    .mass-card {
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+    .mass-card:hover {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(15, 22, 38, 0.72);
+    }
+    .mass-card.active {
+      border-color: rgba(245, 158, 11, 0.9);
+      background: rgba(245, 158, 11, 0.14);
+      transform: translateX(6px);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"].cosmic-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #FF5E3A 0%, #F59E0B 45%, #38BDF8 100%);
+      outline: none;
+    }
+    input[type="range"].cosmic-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #F4F6FA;
+      border: 3px solid #F59E0B;
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.85);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].cosmic-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    /* Bottom Navigation HUD */
+    #hud {
+      position: fixed;
+      bottom: 1.1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      width: min(94vw, 1020px);
+    }
+
+    /* 20-Slide Overview Drawer */
+    #overview-drawer {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(4, 5, 8, 0.84);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+    }
+    #overview-drawer.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transition: opacity 0.3s ease, visibility 0s linear 0s;
+    }
+
+    @media (max-width: 1024px) {
+      .slide {
+        padding: 1.5rem 1.25rem 5.5rem 1.25rem;
+        overflow-y: auto;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Persistent Real-Time WebGL GLSL Ray-Marched Black Hole Canvas -->
+  <canvas id="bh-webgl-canvas" aria-hidden="true"></canvas>
+  <div id="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- WebGL Fallback Notice -->
+  <div id="webgl-fallback" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 glass-panel rounded-xl px-4 py-2 font-mono text-xs text-amberAcc">
+    WebGL unavailable — running in 2D cosmic fallback mode.
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN 3D PRESENTATION STAGE (20 ART-DIRECTED SLIDES)                   -->
+  <!-- ===================================================================== -->
+  <main id="stage" aria-live="polite">
+
+    <!-- SLIDE 1: TITLE HERO -->
+    <section class="slide active" data-slide="0" data-title="The Physics of Black Holes">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center w-full">
+          <div class="lg:col-span-6 flex flex-col justify-center parallax-layer" data-depth="0.45">
+            <div class="reveal-mask mb-4">
+              <div class="reveal-item delay-1 inline-flex items-center gap-2.5 px-3 py-1 rounded-full glass-panel font-mono text-[11px] tracking-[0.22em] uppercase text-amberAcc">
+                <span class="w-2 h-2 rounded-full bg-amberAcc animate-pulse"></span>
+                01 / Relativistic Astrophysics
+              </div>
+            </div>
+            <div class="reveal-mask mb-4">
+              <h1 class="reveal-item delay-2 font-display text-6xl sm:text-7xl xl:text-[5.75rem] font-extrabold uppercase leading-[0.92] tracking-tight text-ivory drop-shadow-[0_8px_32px_rgba(0,0,0,0.85)]">
+                The Physics of<br />
+                <span class="bg-gradient-to-r from-ivory via-amberAcc to-amberHot bg-clip-text text-transparent">Black Holes</span>
+              </h1>
+            </div>
+            <div class="reveal-mask mb-8">
+              <p class="reveal-item delay-3 text-lg sm:text-xl text-slateMuted max-w-lg leading-relaxed drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+                Spacetime, Relativistic Collapse &amp; Quantum Horizons.
+              </p>
+            </div>
+            <div class="reveal-item delay-4 flex flex-wrap items-center gap-3.5">
+              <button id="start-btn" class="px-6 py-3 rounded-xl bg-amberAcc hover:bg-amber-400 text-obsidian font-mono text-xs font-bold uppercase tracking-widest transition-all shadow-lg shadow-amber-500/25 cursor-pointer">
+                Begin Journey &rarr;
+              </button>
+              <div class="glass-panel rounded-xl px-4 py-2.5 font-mono text-[11px] text-iceBlue tracking-wider">
+                REAL-TIME GEODESIC RAY-MARCHING &bull; 20 SCENES
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-6 hidden lg:block"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: GENERAL RELATIVITY & THE SCHWARZSCHILD SOLUTION -->
+    <section class="slide" data-slide="1" data-title="General Relativity & Schwarzschild">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 flex flex-col gap-5 parallax-layer" data-depth="0.4">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-iceBlue mb-1">02 / Spacetime Geometry</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory leading-[0.95]">
+                General Relativity &amp; The Schwarzschild Solution
+              </h2>
+            </div>
+            <p class="reveal-item delay-3 text-slateMuted text-base sm:text-lg leading-relaxed">
+              In 1915, Albert Einstein reformulated gravity as the curvature of spacetime. Months later in 1916, Karl Schwarzschild found the first exact vacuum solution—revealing a critical radius where escape velocity exceeds the speed of light.
+            </p>
+            <div class="glass-panel rounded-2xl p-6 reveal-item delay-4 border-l-4 border-l-amberAcc">
+              <div class="font-mono text-[11px] uppercase tracking-widest text-slateMuted mb-2">Schwarzschild Radius</div>
+              <div class="font-mono text-3xl sm:text-4xl font-bold text-ivory tracking-tight mb-3">
+                R<sub class="text-amberAcc">s</sub> = <span class="text-amberAcc">2GM</span> / c&sup2;
+              </div>
+              <div class="grid grid-cols-2 gap-3 pt-3 border-t border-white/10 font-mono text-xs text-slateMuted">
+                <div>1 M&#9737; &rarr; <span class="text-ivory font-bold">2.95 km</span></div>
+                <div>Earth Mass &rarr; <span class="text-iceBlue font-bold">8.87 mm</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-6 hidden lg:block"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: STELLAR EVOLUTION & CORE COLLAPSE -->
+    <section class="slide" data-slide="2" data-title="Stellar Evolution & Core Collapse">
+      <div class="scene-inner">
+        <div class="max-w-2xl mb-7 parallax-layer" data-depth="0.25">
+          <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-iceBlue mb-1">03 / Origin Mechanism</p>
+          <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory">
+            Stellar Evolution &amp; Core Collapse
+          </h2>
+          <p class="reveal-item delay-3 text-slateMuted text-base mt-2">
+            When massive stars (&gt;20 M&#9737;) fuse silicon into an inert iron-56 core, outward radiation pressure vanishes and gravity wins catastrophically.
+          </p>
+        </div>
+
+        <!-- 4-Stage Horizontal Flow Diagram -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 parallax-layer" data-depth="0.5">
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-1 border-t-2 border-t-iceBlue">
+            <div class="font-mono text-[11px] font-bold text-iceBlue mb-2">01 &bull; PROGENITOR</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Massive Star (&gt;20 M&#9737;)</h3>
+            <p class="text-xs sm:text-sm text-slateMuted leading-relaxed">Concentric fusion shells burn H &rarr; He &rarr; C &rarr; O &rarr; Si over millions of years.</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-2 border-t-2 border-t-ivory">
+            <div class="font-mono text-[11px] font-bold text-ivory mb-2">02 &bull; ENDPOINT</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Iron Core Collapse</h3>
+            <p class="text-xs sm:text-sm text-slateMuted leading-relaxed">Iron fusion is endothermic; core implodes at ~0.23c in less than a second.</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-3 border-t-2 border-t-amberAcc">
+            <div class="font-mono text-[11px] font-bold text-amberAcc mb-2">03 &bull; DETONATION</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Type II Supernova</h3>
+            <p class="text-xs sm:text-sm text-slateMuted leading-relaxed">Core bounce and neutrino shockwave blast the outer stellar envelope into space.</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-4 border-t-2 border-t-amberHot">
+            <div class="font-mono text-[11px] font-bold text-amberHot mb-2">04 &bull; HORIZON</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Breaching TOV Limit</h3>
+            <p class="text-xs sm:text-sm text-slateMuted leading-relaxed">Remnant exceeds ~2.17 M&#9737;; neutron degeneracy fails and a black hole forms.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: ANATOMY OF A BLACK HOLE (INTERACTIVE HOTSPOTS) -->
+    <section class="slide" data-slide="3" data-title="Anatomy of a Black Hole">
+      <div class="scene-inner relative">
+        <div class="mb-3 parallax-layer" data-depth="0.2">
+          <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberAcc mb-1">04 / Interactive Telemetry — Click or Hover Pins</p>
+          <h2 class="reveal-item delay-2 font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-ivory">
+            Anatomy of a Black Hole
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center flex-1">
+          <!-- Interactive Hotspot Pins Over WebGL Black Hole -->
+          <div class="lg:col-span-7 relative h-[300px] sm:h-[420px] w-full reveal-item delay-3" id="anatomy-stage">
+            <button class="hotspot-pin" data-part="singularity" style="left: 48%; top: 50%;" aria-label="Singularity">
+              <div class="hotspot-dot"></div>
+              <span class="glass-panel rounded px-2 py-0.5 font-mono text-[10px] text-ivory uppercase tracking-wider mt-1.5 block whitespace-nowrap">Singularity</span>
+            </button>
+            <button class="hotspot-pin active" data-part="horizon" style="left: 36%; top: 49%;" aria-label="Event Horizon">
+              <div class="hotspot-dot"></div>
+              <span class="glass-panel rounded px-2 py-0.5 font-mono text-[10px] text-amberAcc uppercase tracking-wider mt-1.5 block whitespace-nowrap">Event Horizon (R_s)</span>
+            </button>
+            <button class="hotspot-pin" data-part="photon" style="left: 60%; top: 41%;" aria-label="Photon Sphere">
+              <div class="hotspot-dot"></div>
+              <span class="glass-panel rounded px-2 py-0.5 font-mono text-[10px] text-iceBlue uppercase tracking-wider mt-1.5 block whitespace-nowrap">Photon Sphere (1.5 R_s)</span>
+            </button>
+            <button class="hotspot-pin" data-part="isco" style="left: 72%; top: 58%;" aria-label="ISCO">
+              <div class="hotspot-dot"></div>
+              <span class="glass-panel rounded px-2 py-0.5 font-mono text-[10px] text-ivory uppercase tracking-wider mt-1.5 block whitespace-nowrap">ISCO (3 R_s)</span>
+            </button>
+            <button class="hotspot-pin" data-part="disk" style="left: 20%; top: 60%;" aria-label="Accretion Disk">
+              <div class="hotspot-dot"></div>
+              <span class="glass-panel rounded px-2 py-0.5 font-mono text-[10px] text-amberHot uppercase tracking-wider mt-1.5 block whitespace-nowrap">Accretion Disk</span>
+            </button>
+          </div>
+
+          <!-- Detail Readout Card -->
+          <div class="lg:col-span-5 parallax-layer" data-depth="0.45">
+            <div class="glass-panel rounded-2xl p-6 sm:p-7 reveal-item delay-4 border-l-4 border-l-amberAcc">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span id="anatomy-tag" class="font-mono text-[11px] uppercase tracking-widest text-iceBlue">Causal Boundary</span>
+                <span id="anatomy-eq" class="font-mono text-xs px-2.5 py-1 rounded bg-white/10 text-amberAcc">R_s = 2GM / c²</span>
+              </div>
+              <h3 id="anatomy-title" class="font-display text-4xl font-bold uppercase text-ivory mb-3">Event Horizon</h3>
+              <p id="anatomy-desc" class="text-slateMuted text-sm sm:text-base leading-relaxed mb-5">
+                The spherical boundary of no return. Inside the Schwarzschild radius, escape velocity exceeds light speed and all future-directed paths point inward.
+              </p>
+              <div class="grid grid-cols-2 gap-3 pt-4 border-t border-white/10 font-mono text-xs">
+                <div>
+                  <div class="text-slate-500 text-[10px] uppercase">Radius</div>
+                  <div id="anatomy-radius" class="text-ivory font-bold mt-0.5">1.0 R_s</div>
+                </div>
+                <div>
+                  <div class="text-slate-500 text-[10px] uppercase">Key Physics</div>
+                  <div id="anatomy-phenom" class="text-amberAcc font-bold mt-0.5">Zero Escape</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: THE EVENT HORIZON & NO-HAIR THEOREM -->
+    <section class="slide" data-slide="4" data-title="Event Horizon & No-Hair Theorem">
+      <div class="scene-inner">
+        <div class="max-w-2xl mb-7 parallax-layer" data-depth="0.3">
+          <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberAcc mb-1">05 / Causal Structure</p>
+          <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory">
+            The Event Horizon &amp; No-Hair Theorem
+          </h2>
+          <p class="reveal-item delay-3 text-slateMuted text-base sm:text-lg mt-2">
+            At the horizon, spacetime tilts so severely that all future-directed light cones point strictly inward. Externally, a classical black hole erases all complexity except three observables.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-4xl parallax-layer" data-depth="0.5">
+          <div class="glass-panel rounded-2xl p-6 reveal-item delay-2">
+            <div class="font-display text-5xl font-extrabold text-amberAcc mb-1">M</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Mass</h3>
+            <p class="text-sm text-slateMuted leading-relaxed">Determines the gravitational pull and sets the baseline scale of the event horizon radius.</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-6 reveal-item delay-3">
+            <div class="font-display text-5xl font-extrabold text-iceBlue mb-1">a</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Angular Momentum</h3>
+            <p class="text-sm text-slateMuted leading-relaxed">Inherited from the progenitor star's spin; drags spacetime around the horizon (Kerr metric).</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-6 reveal-item delay-4">
+            <div class="font-display text-5xl font-extrabold text-ivory mb-1">Q</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Electric Charge</h3>
+            <p class="text-sm text-slateMuted leading-relaxed">Typically neutralized rapidly in astrophysical environments by surrounding opposite-charge plasma.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: GRAVITATIONAL LENSING & THE PHOTON RING -->
+    <section class="slide" data-slide="5" data-title="Gravitational Lensing & Photon Ring">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 hidden lg:block"></div>
+          <div class="lg:col-span-6 flex flex-col gap-4 parallax-layer" data-depth="0.4">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberAcc mb-1">06 / Relativistic Optics</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory leading-[0.95]">
+                Gravitational Lensing &amp; The Photon Ring
+              </h2>
+            </div>
+            <p class="reveal-item delay-3 text-slateMuted text-base leading-relaxed">
+              Null geodesics bend light emitted from the far side of the accretion disk up and over the black hole shadow—creating the iconic upper and lower Einstein lensing arches.
+            </p>
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-4">
+              <div class="font-mono text-xs text-iceBlue uppercase tracking-wider mb-3">Nested Photon Sub-Rings</div>
+              <div class="space-y-2.5 font-mono text-xs">
+                <div class="flex justify-between items-center pb-2 border-b border-white/10">
+                  <span class="text-ivory font-bold">n = 0 Direct Image</span>
+                  <span class="text-slateMuted">Primary lensed accretion disk</span>
+                </div>
+                <div class="flex justify-between items-center pb-2 border-b border-white/10">
+                  <span class="text-amberAcc font-bold">n = 1 Half-Orbit Ring</span>
+                  <span class="text-slateMuted">Sharp, demagnified secondary ring</span>
+                </div>
+                <div class="flex justify-between items-center">
+                  <span class="text-iceBlue font-bold">n &ge; 2 Asymptotic Ring</span>
+                  <span class="text-slateMuted">Multiple orbits at 1.5 R_s critical curve</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: ACCRETION DISK PHYSICS & RELATIVISTIC BEAMING -->
+    <section class="slide" data-slide="6" data-title="Accretion Disk & Relativistic Beaming">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 flex flex-col gap-4 parallax-layer" data-depth="0.4">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberHot mb-1">07 / Relativistic Plasma</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory leading-[0.95]">
+                Accretion Disks &amp; Doppler Beaming
+              </h2>
+            </div>
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-3">
+              <h3 class="font-display text-2xl font-bold uppercase text-amberAcc mb-1">Keplerian Shear &amp; Heating</h3>
+              <p class="text-sm text-slateMuted leading-relaxed">
+                Inner plasma orbits faster than outer rings. Magnetorotational turbulence and viscous friction heat infalling gas to <strong class="text-ivory">10&sup7;–10&sup9; K</strong>, radiating across X-rays and visible light.
+              </p>
+            </div>
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-4">
+              <h3 class="font-display text-2xl font-bold uppercase text-iceBlue mb-1">Relativistic Doppler Asymmetry</h3>
+              <p class="text-sm text-slateMuted leading-relaxed">
+                Plasma sweeping toward the observer is Lorentz-boosted to blinding blue-white intensity, while the receding side is redshifted into deep molten crimson.
+              </p>
+            </div>
+          </div>
+          <div class="lg:col-span-6 hidden lg:block"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: THE MASS SPECTRUM (INTERACTIVE 5-TIER) -->
+    <section class="slide" data-slide="7" data-title="The Mass Spectrum">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 flex flex-col gap-2.5 parallax-layer" data-depth="0.4">
+            <div class="mb-1">
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberAcc mb-1">08 / Cosmic Taxonomy — Click Any Tier to Morph</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-ivory">
+                The Mass Spectrum
+              </h2>
+            </div>
+
+            <div id="mass-list" class="flex flex-col gap-2 reveal-item delay-3">
+              <button class="mass-card glass-panel rounded-xl px-4 py-2.5 text-left" data-mass="primordial">
+                <div class="flex justify-between items-baseline">
+                  <span class="font-display text-xl font-bold uppercase text-ivory">Primordial (Hypothetical)</span>
+                  <span class="font-mono text-xs font-bold text-iceBlue">&lt; 1 M&#9737; (Asteroid–Moon)</span>
+                </div>
+                <p class="font-mono text-[10px] text-slateMuted">Early-universe density fluctuations &bull; Sub-millimeter horizon</p>
+              </button>
+
+              <button class="mass-card glass-panel rounded-xl px-4 py-2.5 text-left" data-mass="stellar">
+                <div class="flex justify-between items-baseline">
+                  <span class="font-display text-xl font-bold uppercase text-ivory">Stellar-Mass</span>
+                  <span class="font-mono text-xs font-bold text-sky-300">3 – 100 M&#9737;</span>
+                </div>
+                <p class="font-mono text-[10px] text-slateMuted">Cygnus X-1 &bull; ~10–300 km horizon &bull; Intense X-ray disk</p>
+              </button>
+
+              <button class="mass-card glass-panel rounded-xl px-4 py-2.5 text-left" data-mass="intermediate">
+                <div class="flex justify-between items-baseline">
+                  <span class="font-display text-xl font-bold uppercase text-ivory">Intermediate-Mass</span>
+                  <span class="font-mono text-xs font-bold text-amber-200">10&sup2; – 10&sup5; M&#9737;</span>
+                </div>
+                <p class="font-mono text-[10px] text-slateMuted">GW190521 Remnant &bull; Earth-radius scale &bull; Dense star clusters</p>
+              </button>
+
+              <button class="mass-card active glass-panel rounded-xl px-4 py-2.5 text-left" data-mass="supermassive">
+                <div class="flex justify-between items-baseline">
+                  <span class="font-display text-xl font-bold uppercase text-ivory">Supermassive</span>
+                  <span class="font-mono text-xs font-bold text-amberAcc">10&sup6; – 10&sup9; M&#9737;</span>
+                </div>
+                <p class="font-mono text-[10px] text-slateMuted">Sgr A* (4M M&#9737;) &bull; M87* (6.5B M&#9737;) &bull; Galactic cores</p>
+              </button>
+
+              <button class="mass-card glass-panel rounded-xl px-4 py-2.5 text-left" data-mass="ultramassive">
+                <div class="flex justify-between items-baseline">
+                  <span class="font-display text-xl font-bold uppercase text-ivory">Ultramassive</span>
+                  <span class="font-mono text-xs font-bold text-amberHot">&gt; 10&sup1;&sup0; M&#9737;</span>
+                </div>
+                <p class="font-mono text-[10px] text-slateMuted">TON 618 (66B M&#9737;) &bull; Phoenix A* (~100B M&#9737;) &bull; Solar-system scale</p>
+              </button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 hidden lg:flex flex-col items-end justify-end h-full pb-4">
+            <div class="glass-panel rounded-xl px-4 py-2.5 font-mono text-xs text-amberAcc reveal-item delay-4">
+              ACTIVE CLASS: <span id="mass-active-label" class="text-ivory font-bold">SUPERMASSIVE (Sgr A* / M87*)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: ULTRAMASSIVE TITANS & THEORETICAL LIMITS -->
+    <section class="slide" data-slide="8" data-title="Ultramassive Titans & Limits">
+      <div class="scene-inner">
+        <div class="max-w-2xl mb-6 parallax-layer" data-depth="0.25">
+          <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberHot mb-1">09 / Extreme Scale</p>
+          <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory">
+            Ultramassive Titans &amp; Accretion Limits
+          </h2>
+          <p class="reveal-item delay-3 text-slateMuted text-sm sm:text-base mt-2">
+            Above ~5 &times; 10&sup1;&sup0; M&#9737;, accretion disks fragment into stars under self-gravity—limiting luminous growth, though mergers could still forge hypothetical SLABs (&gt;10&sup1;&sup1; M&#9737;).
+          </p>
+        </div>
+
+        <!-- Dimensional Scale Comparison Bars vs. Solar System -->
+        <div class="glass-panel rounded-2xl p-6 max-w-4xl space-y-4 parallax-layer reveal-item delay-4" data-depth="0.45">
+          <div>
+            <div class="flex justify-between font-mono text-xs mb-1">
+              <span class="text-iceBlue font-bold">Our Solar System (Neptune Orbit Diameter)</span>
+              <span class="text-slateMuted">~60 AU</span>
+            </div>
+            <div class="w-full h-3 bg-white/10 rounded-full overflow-hidden">
+              <div class="h-full w-[4%] bg-iceBlue rounded-full"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between font-mono text-xs mb-1">
+              <span class="text-ivory font-bold">M87* Event Horizon (6.5 &times; 10&sup9; M&#9737;)</span>
+              <span class="text-slateMuted">~256 AU</span>
+            </div>
+            <div class="w-full h-3 bg-white/10 rounded-full overflow-hidden">
+              <div class="h-full w-[12%] bg-amber-300 rounded-full"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between font-mono text-xs mb-1">
+              <span class="text-amberAcc font-bold">TON 618 Event Horizon (~6.6 &times; 10&sup1;&sup0; M&#9737;)</span>
+              <span class="text-slateMuted">~2,600 AU (~43&times; Neptune's orbit)</span>
+            </div>
+            <div class="w-full h-3 bg-white/10 rounded-full overflow-hidden">
+              <div class="h-full w-[66%] bg-amberAcc rounded-full"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between font-mono text-xs mb-1">
+              <span class="text-amberHot font-bold">Phoenix A* Event Horizon (~10&sup1;&sup1; M&#9737;)</span>
+              <span class="text-slateMuted">~3,940 AU (~65&times; Neptune's orbit)</span>
+            </div>
+            <div class="w-full h-3 bg-white/10 rounded-full overflow-hidden">
+              <div class="h-full w-[96%] bg-gradient-to-r from-amberAcc to-amberHot rounded-full"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: GRAVITATIONAL TIME DILATION (INTERACTIVE SLIDER) -->
+    <section class="slide" data-slide="9" data-title="Gravitational Time Dilation">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 flex flex-col gap-5 parallax-layer" data-depth="0.4">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-iceBlue mb-1">10 / Interactive Relativity</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-ivory">
+                Gravitational Time Dilation
+              </h2>
+            </div>
+            <p class="reveal-item delay-3 text-slateMuted text-sm sm:text-base leading-relaxed">
+              Slide inward toward the event horizon to physically push the camera into the gravity well and watch proper time slow relative to a distant observer.
+            </p>
+            <div class="glass-panel rounded-2xl p-6 reveal-item delay-4">
+              <div class="flex items-center justify-between mb-3">
+                <span class="font-mono text-xs uppercase text-slateMuted">Orbital Radius (r / R_s)</span>
+                <span class="font-mono text-xs text-iceBlue">&Delta;t&#8320; = &Delta;t &radic;(1 &minus; R_s / r)</span>
+              </div>
+              <input id="dilation-slider" type="range" min="1.02" max="10.0" step="0.02" value="4.20" class="cosmic-slider mb-3" aria-label="Distance from Event Horizon" />
+              <div class="flex justify-between font-mono text-[11px] text-slateMuted mb-5">
+                <span class="text-amberHot">1.02 R_s (Horizon Edge)</span>
+                <span id="distance-readout" class="text-ivory font-bold">r = 4.20 R_s</span>
+                <span class="text-iceBlue">10.0 R_s (Far Orbit)</span>
+              </div>
+              <div class="grid grid-cols-2 gap-3.5">
+                <div class="bg-black/50 rounded-xl p-4 border border-white/10">
+                  <div class="font-mono text-[10px] uppercase tracking-wider text-slateMuted mb-1">Distant Observer</div>
+                  <div id="clock-far" class="font-mono text-2xl sm:text-3xl font-bold text-iceBlue">00:00.0</div>
+                  <div class="font-mono text-[10px] text-slate-500 mt-1">1.000x proper rate</div>
+                </div>
+                <div class="bg-black/50 rounded-xl p-4 border border-amberAcc/40">
+                  <div class="font-mono text-[10px] uppercase tracking-wider text-amberAcc mb-1">Near-Horizon Clock</div>
+                  <div id="clock-near" class="font-mono text-2xl sm:text-3xl font-bold text-ivory">00:00.0</div>
+                  <div id="rate-near" class="font-mono text-[10px] text-amberAcc mt-1">0.873x proper rate</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-6 hidden lg:block"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: TIDAL FORCES & SPAGHETTIFICATION -->
+    <section class="slide" data-slide="10" data-title="Tidal Forces & Spaghettification">
+      <div class="scene-inner">
+        <div class="max-w-2xl mb-7 parallax-layer" data-depth="0.25">
+          <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberHot mb-1">11 / Differential Gravity</p>
+          <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory">
+            Tidal Forces &amp; Spaghettification
+          </h2>
+          <p class="reveal-item delay-3 text-slateMuted text-base mt-2">
+            Tidal stretching scales as <span class="font-mono text-ivory">&Delta;g &prop; M / r&sup3;</span>. Because horizon radius grows linearly with mass, tidal force at the horizon drops as <span class="font-mono text-amberAcc">1 / M&sup2;</span>.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl parallax-layer" data-depth="0.5">
+          <div class="glass-panel rounded-2xl p-6 reveal-item delay-3 border-t-2 border-t-amberHot">
+            <div class="font-mono text-xs text-amberHot uppercase tracking-wider mb-2">10 M&#9737; Stellar Black Hole</div>
+            <h3 class="font-display text-3xl font-bold uppercase text-ivory mb-2">Lethal Outside Horizon</h3>
+            <p class="text-sm text-slateMuted leading-relaxed mb-4">
+              With R_s &approx; 30 km, the gravity gradient is immense hundreds of kilometers away—stretching infalling matter into a thin stream of atoms before crossing the horizon.
+            </p>
+            <div class="font-mono text-xs text-amberHot bg-amberHot/10 rounded-lg px-3 py-2">Horizon Tide: ~10&sup8; g per meter</div>
+          </div>
+
+          <div class="glass-panel rounded-2xl p-6 reveal-item delay-4 border-t-2 border-t-iceBlue">
+            <div class="font-mono text-xs text-iceBlue uppercase tracking-wider mb-2">10&sup9; M&#9737; Supermassive Black Hole</div>
+            <h3 class="font-display text-3xl font-bold uppercase text-ivory mb-2">Gentle Horizon Crossing</h3>
+            <p class="text-sm text-slateMuted leading-relaxed mb-4">
+              With R_s &approx; 3 billion km, spacetime curves gently at the boundary. An astronaut would drift across the event horizon without feeling any tidal strain until deep inside.
+            </p>
+            <div class="font-mono text-xs text-iceBlue bg-iceBlue/10 rounded-lg px-3 py-2">Horizon Tide: ~10&supmin;&sup8; g per meter</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 12: KERR METRIC & FRAME DRAGGING -->
+    <section class="slide" data-slide="11" data-title="Kerr Metric & Frame Dragging">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 flex items-center justify-center relative h-[280px] sm:h-[380px] parallax-layer" data-depth="0.5">
+            <svg viewBox="0 0 400 300" class="w-full max-w-[400px] h-auto reveal-item delay-3 pointer-events-none">
+              <ellipse cx="200" cy="150" rx="145" ry="92" fill="none" stroke="#38BDF8" stroke-width="1.5" stroke-dasharray="6 6" opacity="0.75" />
+              <path d="M 92 115 A 115 62 0 0 1 308 115" fill="none" stroke="#F59E0B" stroke-width="1.8" opacity="0.9" />
+              <polygon points="311,118 299,108 297,120" fill="#F59E0B" />
+              <text x="200" y="46" text-anchor="middle" fill="#38BDF8" font-family="JetBrains Mono, monospace" font-size="11" letter-spacing="2">ERGOSPHERE (STATIC LIMIT)</text>
+              <text x="200" y="268" text-anchor="middle" fill="#F59E0B" font-family="JetBrains Mono, monospace" font-size="11" letter-spacing="2">LENSE-THIRRING FRAME DRAGGING</text>
+            </svg>
+          </div>
+          <div class="lg:col-span-6 flex flex-col gap-4 parallax-layer" data-depth="0.4">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-iceBlue mb-1">12 / Rotating Spacetime</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-ivory">
+                Kerr Metric &amp; Frame Dragging
+              </h2>
+            </div>
+            <p class="reveal-item delay-3 text-slateMuted text-base leading-relaxed">
+              Roy Kerr's 1963 solution describes rotating black holes. Spin drags the surrounding fabric of spacetime into a relentless vortex.
+            </p>
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-4">
+              <h3 class="font-display text-2xl font-bold uppercase text-amberAcc mb-1">The Ergosphere</h3>
+              <p class="text-sm text-slateMuted leading-relaxed">
+                Outside the event horizon lies an oblate region where spacetime swirls faster than light relative to distant stars—making it physically impossible to remain stationary.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 13: THE PENROSE PROCESS & RELATIVISTIC JETS -->
+    <section class="slide" data-slide="12" data-title="Penrose Process & Relativistic Jets">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 flex flex-col gap-4 parallax-layer" data-depth="0.4">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-iceBlue mb-1">13 / Cosmic Engines</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory leading-[0.95]">
+                The Penrose Process &amp; Relativistic Jets
+              </h2>
+            </div>
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-3">
+              <h3 class="font-display text-2xl font-bold uppercase text-amberAcc mb-1">Penrose Energy Extraction</h3>
+              <p class="text-sm text-slateMuted leading-relaxed">
+                Roger Penrose showed that a particle splitting inside the ergosphere can sacrifice one fragment to the horizon while the other escapes with more energy than it entered—tapping up to 29% of the black hole's mass-energy.
+              </p>
+            </div>
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-4">
+              <h3 class="font-display text-2xl font-bold uppercase text-iceBlue mb-1">Blandford–Znajek Polar Jets</h3>
+              <p class="text-sm text-slateMuted leading-relaxed">
+                Magnetic field lines twisted by the spinning ergosphere accelerate twin beams of plasma to <strong class="text-ivory">&gt;99% the speed of light</strong> across thousands of light-years.
+              </p>
+            </div>
+          </div>
+          <div class="lg:col-span-6 hidden lg:block"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 14: QUASARS & ACTIVE GALACTIC NUCLEI (AGN) -->
+    <section class="slide" data-slide="13" data-title="Quasars & Active Galactic Nuclei">
+      <div class="scene-inner">
+        <div class="max-w-2xl mb-7 parallax-layer" data-depth="0.3">
+          <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberAcc mb-1">14 / Galactic Evolution</p>
+          <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory">
+            Quasars &amp; Active Galactic Nuclei
+          </h2>
+          <p class="reveal-item delay-3 text-slateMuted text-base sm:text-lg mt-2">
+            Actively feeding supermassive black holes convert up to 40% of infalling rest mass into radiation—outshining entire host galaxies by factors of 1,000&times;.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-4xl parallax-layer" data-depth="0.5">
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-2">
+            <div class="font-mono text-2xl font-bold text-amberAcc mb-1">1,000&times;</div>
+            <h3 class="font-display text-xl font-bold uppercase text-ivory mb-1">Galactic Luminosity</h3>
+            <p class="text-xs sm:text-sm text-slateMuted">Quasars shine across billions of light-years as the brightest persistent beacons in the cosmos.</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-3">
+            <div class="font-mono text-2xl font-bold text-iceBlue mb-1">L_Edd</div>
+            <h3 class="font-display text-xl font-bold uppercase text-ivory mb-1">Eddington Limit</h3>
+            <p class="text-xs sm:text-sm text-slateMuted">Equilibrium where outward radiation pressure balances inward gravitational pull on infalling gas.</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-4">
+            <div class="font-mono text-2xl font-bold text-ivory mb-1">Feedback</div>
+            <h3 class="font-display text-xl font-bold uppercase text-ivory mb-1">Star-Formation Control</h3>
+            <p class="text-xs sm:text-sm text-slateMuted">AGN winds and jets heat or expel cold galactic gas, regulating how rapidly host galaxies grow.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 15: OBSERVATIONAL MILESTONE I — EVENT HORIZON TELESCOPE -->
+    <section class="slide" data-slide="14" data-title="Event Horizon Telescope">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 hidden lg:block"></div>
+          <div class="lg:col-span-6 flex flex-col gap-4 parallax-layer" data-depth="0.4">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberAcc mb-1">15 / Observational Milestone I</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-ivory">
+                Event Horizon Telescope
+              </h2>
+            </div>
+
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <span class="font-mono text-xs font-bold text-amberAcc">VLBI EARTH-SIZED ARRAY (1.3mm)</span>
+                <div class="inline-flex rounded-lg bg-black/55 p-1 border border-white/10">
+                  <button id="eht-radio-btn" class="px-3 py-1 rounded-md font-mono text-[11px] bg-amberAcc text-obsidian font-bold cursor-pointer transition">EHT 1.3mm Radio View</button>
+                  <button id="eht-full-btn" class="px-3 py-1 rounded-md font-mono text-[11px] text-slate-300 hover:text-white cursor-pointer transition">Full-Res Simulation</button>
+                </div>
+              </div>
+              <p class="text-sm text-slateMuted leading-relaxed mb-4">
+                Synchronizing radio observatories across the globe with atomic clocks achieved the angular resolution needed to image event horizon shadows directly.
+              </p>
+              <div class="grid grid-cols-2 gap-3 pt-3 border-t border-white/10 font-mono text-xs">
+                <div class="bg-black/40 rounded-xl p-3">
+                  <div class="text-amberAcc font-bold">M87* (2019)</div>
+                  <div class="text-ivory mt-0.5">6.5 Billion M&#9737;</div>
+                  <div class="text-slateMuted text-[10px]">55 Million Light-Years</div>
+                </div>
+                <div class="bg-black/40 rounded-xl p-3">
+                  <div class="text-iceBlue font-bold">Sgr A* (2022)</div>
+                  <div class="text-ivory mt-0.5">4 Million M&#9737;</div>
+                  <div class="text-slateMuted text-[10px]">26,000 Light-Years</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 16: OBSERVATIONAL MILESTONE II — GRAVITATIONAL WAVES -->
+    <section class="slide" data-slide="15" data-title="Gravitational Waves (LIGO)">
+      <div class="scene-inner">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-5 flex flex-col gap-4 parallax-layer" data-depth="0.35">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-iceBlue mb-1">16 / Observational Milestone II</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-ivory">
+                Gravitational Waves
+              </h2>
+            </div>
+            <p class="reveal-item delay-3 text-slateMuted text-sm sm:text-base leading-relaxed">
+              Laser interferometers (LIGO, Virgo, KAGRA) measure spacetime ripples smaller than a proton's width. On Sept 14, 2015, <strong class="text-ivory">GW150914</strong> captured the first direct black hole merger.
+            </p>
+            <div class="glass-panel rounded-2xl p-4 reveal-item delay-4 font-mono text-xs space-y-2">
+              <div class="flex justify-between"><span class="text-slateMuted">Binary Masses:</span><span class="text-ivory font-bold">36 M&#9737; + 29 M&#9737;</span></div>
+              <div class="flex justify-between"><span class="text-slateMuted">Final Remnant:</span><span class="text-amberAcc font-bold">62 M&#9737;</span></div>
+              <div class="flex justify-between"><span class="text-slateMuted">Radiated Energy:</span><span class="text-iceBlue font-bold">3 M&#9737;c&sup2; in &lt;0.2s</span></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 parallax-layer" data-depth="0.5">
+            <div class="glass-panel rounded-2xl p-4 reveal-item delay-4">
+              <div class="bg-black/60 rounded-xl border border-white/10 overflow-hidden relative h-72 sm:h-80">
+                <canvas id="ligo-canvas" class="w-full h-full block"></canvas>
+                <span class="absolute top-3 left-3.5 font-mono text-[11px] text-iceBlue uppercase tracking-wider">Live Binary Inspiral &amp; Strain h(t)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 17: BLACK HOLES VS. NEUTRON STARS & PULSARS -->
+    <section class="slide" data-slide="16" data-title="Black Holes vs. Neutron Stars">
+      <div class="scene-inner">
+        <div class="max-w-2xl mb-6 parallax-layer" data-depth="0.25">
+          <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberAcc mb-1">17 / Compact Remnants</p>
+          <h2 class="reveal-item delay-2 font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-ivory">
+            Black Holes vs. Neutron Stars &amp; Pulsars
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-5xl parallax-layer" data-depth="0.45">
+          <div class="glass-panel rounded-2xl p-6 reveal-item delay-3 border-t-2 border-t-iceBlue">
+            <div class="font-mono text-xs text-iceBlue uppercase tracking-wider mb-1">Degenerate Matter Remnant</div>
+            <h3 class="font-display text-3xl font-bold uppercase text-ivory mb-4">Neutron Stars &amp; Pulsars</h3>
+            <ul class="space-y-3 text-sm text-slateMuted">
+              <li><strong class="text-ivory">Mass Window:</strong> Above Chandrasekhar limit (1.4 M&#9737;) up to TOV limit (~2.17 M&#9737;).</li>
+              <li><strong class="text-ivory">Structure:</strong> Solid crystalline iron crust over superfluid neutrons &amp; nuclear pasta.</li>
+              <li><strong class="text-ivory">Emission:</strong> Misaligned magnetic poles sweep lighthouse radio/X-ray beams (pulsars).</li>
+            </ul>
+          </div>
+
+          <div class="glass-panel rounded-2xl p-6 reveal-item delay-4 border-t-2 border-t-amberAcc">
+            <div class="font-mono text-xs text-amberAcc uppercase tracking-wider mb-1">Pure Spacetime Geometry</div>
+            <h3 class="font-display text-3xl font-bold uppercase text-ivory mb-4">Black Holes</h3>
+            <ul class="space-y-3 text-sm text-slateMuted">
+              <li><strong class="text-ivory">Mass Window:</strong> Exceeds TOV limit (~2.17 M&#9737;) with no known upper gravitational bound.</li>
+              <li><strong class="text-ivory">Structure:</strong> No physical surface—bounded purely by a one-way causal event horizon.</li>
+              <li><strong class="text-ivory">Emission:</strong> Dark horizon surrounded by relativistic accretion disks and polar plasma jets.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 18: HAWKING RADIATION & BLACK HOLE THERMODYNAMICS -->
+    <section class="slide" data-slide="17" data-title="Hawking Radiation & Thermodynamics">
+      <canvas id="hawking-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-0"></canvas>
+      <div class="scene-inner relative z-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <div class="lg:col-span-6 flex flex-col gap-4 parallax-layer" data-depth="0.4">
+            <div>
+              <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-iceBlue mb-1">18 / Quantum Field Theory</p>
+              <h2 class="reveal-item delay-2 font-display text-4xl sm:text-5xl font-bold uppercase tracking-tight text-ivory">
+                Hawking Radiation &amp; Thermodynamics
+              </h2>
+            </div>
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-3">
+              <h3 class="font-display text-2xl font-bold uppercase text-iceBlue mb-1">Quantum Vacuum Fluctuations</h3>
+              <p class="text-sm text-slateMuted leading-relaxed">
+                Near the horizon, quantum field fluctuations separate virtual particle–antiparticle pairs: one falls inward with negative energy while its partner escapes as faint thermal radiation.
+              </p>
+            </div>
+            <div class="glass-panel rounded-2xl p-5 reveal-item delay-4 grid grid-cols-2 gap-4 font-mono text-xs">
+              <div>
+                <div class="text-slateMuted text-[10px] uppercase">Bekenstein–Hawking Entropy</div>
+                <div class="text-amberAcc font-bold text-base mt-1">S &prop; A</div>
+                <div class="text-slateMuted text-[10px] mt-0.5">Proportional to horizon area</div>
+              </div>
+              <div>
+                <div class="text-slateMuted text-[10px] uppercase">Hawking Temperature</div>
+                <div class="text-iceBlue font-bold text-base mt-1">T_H &prop; 1 / M</div>
+                <div class="text-slateMuted text-[10px] mt-0.5">Smaller holes glow hotter</div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-6 hidden lg:block"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 19: THE INFORMATION PARADOX & QUANTUM GRAVITY -->
+    <section class="slide" data-slide="18" data-title="Information Paradox & Quantum Gravity">
+      <div class="scene-inner">
+        <div class="max-w-2xl mb-7 parallax-layer" data-depth="0.25">
+          <p class="reveal-item delay-1 font-mono text-xs tracking-[0.26em] uppercase text-amberAcc mb-1">19 / Theoretical Frontier</p>
+          <h2 class="reveal-item delay-2 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tight text-ivory">
+            The Information Paradox &amp; Quantum Gravity
+          </h2>
+          <p class="reveal-item delay-3 text-slateMuted text-base mt-2">
+            If a black hole evaporates into featureless thermal radiation, what happens to the quantum information of everything that fell in?
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-5xl parallax-layer" data-depth="0.45">
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-2">
+            <div class="font-mono text-xs text-amberHot uppercase mb-2">The Conflict</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Quantum Unitarity</h3>
+            <p class="text-sm text-slateMuted leading-relaxed">Quantum mechanics forbids destroying information, clashing directly with purely thermal Hawking evaporation.</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-3">
+            <div class="font-mono text-xs text-iceBlue uppercase mb-2">Entanglement Entropy</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">The Page Curve</h3>
+            <p class="text-sm text-slateMuted leading-relaxed">Recent quantum-extremal-surface calculations show radiation entropy rises, then falls back to zero—preserving information.</p>
+          </div>
+          <div class="glass-panel rounded-2xl p-5 reveal-item delay-4">
+            <div class="font-mono text-xs text-amberAcc uppercase mb-2">Unification</div>
+            <h3 class="font-display text-2xl font-bold uppercase text-ivory mb-2">Holographic Principle</h3>
+            <p class="text-sm text-slateMuted leading-relaxed">AdS/CFT duality suggests 3D bulk gravity is encoded on a lower-dimensional quantum boundary.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 20: EPILOGUE — WHERE RELATIVITY MEETS THE QUANTUM -->
+    <section class="slide" data-slide="19" data-title="Epilogue: Relativity & The Quantum">
+      <div class="scene-inner items-center text-center">
+        <div class="max-w-3xl flex flex-col items-center parallax-layer" data-depth="0.45">
+          <p class="reveal-item delay-1 font-mono text-xs sm:text-sm tracking-[0.3em] uppercase text-amberAcc mb-3">20 / Epilogue</p>
+          <h2 class="reveal-item delay-2 font-display text-5xl sm:text-7xl font-extrabold uppercase tracking-tight text-ivory mb-4 leading-[0.94] drop-shadow-[0_8px_30px_rgba(0,0,0,0.9)]">
+            Where Relativity Meets the Quantum
+          </h2>
+          <p class="reveal-item delay-3 text-base sm:text-xl text-slateMuted leading-relaxed mb-7 max-w-2xl drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)]">
+            From mathematical curiosities to photographed cosmic titans, black holes stand as nature's ultimate laboratory for unifying the laws of the universe.
+          </p>
+          <div class="grid grid-cols-3 gap-3 w-full max-w-xl mb-8 reveal-item delay-4">
+            <div class="glass-panel rounded-xl py-3 px-2 font-mono text-xs text-amberAcc uppercase tracking-wider">I. Gravity</div>
+            <div class="glass-panel rounded-xl py-3 px-2 font-mono text-xs text-ivory uppercase tracking-wider">II. Observation</div>
+            <div class="glass-panel rounded-xl py-3 px-2 font-mono text-xs text-iceBlue uppercase tracking-wider">III. Quantum</div>
+          </div>
+          <div class="reveal-item delay-5">
+            <button id="replay-btn" class="px-7 py-3.5 rounded-xl bg-amberAcc hover:bg-amber-400 text-obsidian font-mono text-xs font-bold uppercase tracking-widest transition-all shadow-lg shadow-amber-500/25 cursor-pointer">
+              &#8634; Restart Presentation
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 20-SLIDE OVERVIEW / JUMP DRAWER (TOGGLE WITH 'G' OR HUD INDEX)        -->
+  <!-- ===================================================================== -->
+  <div id="overview-drawer" role="dialog" aria-modal="true" aria-label="Slide Overview">
+    <div class="max-w-6xl mx-auto h-full flex flex-col p-6 sm:p-10">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <p class="font-mono text-xs uppercase tracking-[0.25em] text-amberAcc">Presentation Index</p>
+          <h2 class="font-display text-3xl sm:text-4xl font-bold uppercase text-ivory">Jump to Any Scene (20 Slides)</h2>
+        </div>
+        <button id="close-overview-btn" class="px-4 py-2 rounded-xl glass-panel hover:bg-white/15 font-mono text-xs uppercase tracking-wider text-ivory cursor-pointer">
+          Close [ESC]
+        </button>
+      </div>
+      <div id="overview-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 overflow-y-auto pb-6"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- BOTTOM PRESENTATION HUD                                               -->
+  <!-- ===================================================================== -->
+  <nav id="hud" aria-label="Presentation Controls" class="glass-panel rounded-2xl px-4 py-2.5 flex flex-col gap-2">
+    <!-- Thin Continuous Clickable Progress Bar -->
+    <div id="progress-track" class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden cursor-pointer" title="Click to jump">
+      <div id="progress-fill" class="h-full bg-gradient-to-r from-amberAcc to-iceBlue rounded-full transition-all duration-300" style="width: 5%;"></div>
+    </div>
+
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2">
+        <button id="prev-btn" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-ivory transition cursor-pointer" title="Previous Slide (Left Arrow)" aria-label="Previous Slide">&larr;</button>
+        <button id="slide-counter-btn" class="px-2.5 h-8 rounded-lg bg-white/5 hover:bg-white/15 font-mono text-xs text-ivory tracking-wider transition cursor-pointer" title="Open 20-Slide Overview (G)">01 / 20</button>
+        <button id="next-btn" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-ivory transition cursor-pointer" title="Next Slide (Right Arrow / Space)" aria-label="Next Slide">&rarr;</button>
+      </div>
+
+      <div id="hud-slide-title" class="hidden md:block font-mono text-xs text-slateMuted truncate max-w-xs uppercase tracking-wider">
+        The Physics of Black Holes
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="overview-btn" class="px-2.5 h-8 rounded-lg bg-white/5 hover:bg-white/15 text-ivory font-mono text-[11px] uppercase tracking-wider transition cursor-pointer" title="20-Slide Grid (G)">Grid</button>
+        <button id="parallax-toggle" class="px-2.5 h-8 rounded-lg bg-amberAcc/15 border border-amberAcc/40 text-amberAcc font-mono text-[11px] uppercase tracking-wider hover:bg-amberAcc/25 transition cursor-pointer" title="Toggle 3D Parallax">3D: ON</button>
+        <button id="fullscreen-btn" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/15 flex items-center justify-center text-ivory font-mono text-sm transition cursor-pointer" title="Toggle Fullscreen (F)" aria-label="Toggle Fullscreen">&#x26F6;</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT: WEBGL RAY-MARCHED BLACK HOLE ENGINE + 20-SLIDE CONTROLLER -->
+  <!-- ===================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ===================================================================
+         1. REAL-TIME WEBGL GLSL RAY-MARCHED BLACK HOLE ENGINE (~72 STEPS)
+      =================================================================== */
+      const bhCanvas = document.getElementById('bh-webgl-canvas');
+      const gl = bhCanvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' })
+              || bhCanvas.getContext('experimental-webgl');
+
+      const vertexShaderSrc = `
+        attribute vec2 aPos;
+        void main() {
+          gl_Position = vec4(aPos, 0.0, 1.0);
+        }
+      `;
+
+      const fragmentShaderSrc = `
+        precision highp float;
+
+        uniform vec2  uResolution;
+        uniform float uTime;
+        uniform vec2  uCamOffset;
+        uniform float uZoom;
+        uniform float uTilt;
+        uniform float uYaw;
+        uniform float uRoll;
+        uniform float uDiskScale;
+        uniform float uSpin;
+        uniform float uDiskTemp;
+        uniform float uJetIntensity;
+        uniform float uEhtMode;
+        uniform float uRingGlow;
+        uniform float uExposure;
+        uniform vec2  uMouse;
+
+        float hash(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash(i);
+          float b = hash(i + vec2(1.0, 0.0));
+          float c = hash(i + vec2(0.0, 1.0));
+          float d = hash(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+          for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p = rot * p * 2.03;
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        mat2 rot2(float a) {
+          float c = cos(a), s = sin(a);
+          return mat2(c, -s, s, c);
+        }
+
+        vec3 sampleStars(vec3 rd) {
+          vec2 uv = vec2(atan(rd.z, rd.x) * 3.183, asin(clamp(rd.y, -1.0, 1.0)) * 3.183);
+          vec2 id = floor(uv * 22.0);
+          vec2 gv = fract(uv * 22.0) - 0.5;
+          float n = hash(id);
+          vec3 col = vec3(0.0);
+          if (n > 0.925) {
+            float d = length(gv - (vec2(hash(id + 1.7), hash(id + 3.1)) - 0.5) * 0.55);
+            float star = smoothstep(0.085, 0.0, d) * (0.5 + 0.5 * sin(uTime * 1.4 + n * 35.0));
+            vec3 tint = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.88, 0.72), fract(n * 19.3));
+            col += tint * star * 0.8;
+          }
+          float dust = fbm(uv * 1.3 + vec2(1.2, 0.4));
+          col += vec3(0.022, 0.028, 0.048) * pow(dust, 2.2) * (1.0 - abs(rd.y));
+          return col;
+        }
+
+        void main() {
+          vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution.xy) / uResolution.y;
+          uv -= uCamOffset;
+          uv = rot2(uRoll) * uv;
+
+          float pitch = uTilt + uMouse.y * 0.11;
+          float yaw   = uYaw  + uMouse.x * 0.16;
+
+          vec3 ro = vec3(0.0, 0.0, uZoom);
+          vec3 rd = normalize(vec3(uv, -1.55));
+
+          ro.yz = rot2(pitch) * ro.yz;
+          rd.yz = rot2(pitch) * rd.yz;
+          ro.xz = rot2(yaw)   * ro.xz;
+          rd.xz = rot2(yaw)   * rd.xz;
+
+          vec3 pos = ro;
+          vec3 dir = rd;
+          vec3 accum = vec3(0.0);
+          float minR = 100.0;
+          bool captured = false;
+
+          vec3 L = cross(pos, dir);
+          float h2 = dot(L, L);
+          float outerR = 6.6 * uDiskScale;
+
+          const int STEPS = 72;
+          for (int i = 0; i < STEPS; i++) {
+            float r2 = dot(pos, pos);
+            float r  = sqrt(r2);
+            minR = min(minR, r);
+
+            if (r < 1.02) {
+              captured = true;
+              break;
+            }
+            if (r > 32.0) break;
+
+            float dt = clamp(0.062 * r, 0.038, 0.72);
+            vec3 accel = -1.5 * h2 * pos / (r2 * r2 * r + 0.0001);
+            vec3 prevPos = pos;
+            dir = normalize(dir + accel * dt);
+            pos += dir * dt;
+
+            // Accretion Disk intersection (y = 0)
+            if (prevPos.y * pos.y <= 0.0) {
+              float tHit = abs(prevPos.y) / (abs(prevPos.y) + abs(pos.y) + 1e-5);
+              vec3 hit = mix(prevPos, pos, tHit);
+              float hr = length(hit.xz);
+
+              if (hr > 1.46 && hr < outerR) {
+                float angle = atan(hit.z, hit.x);
+                float omega = uSpin / pow(hr, 1.25);
+                float swirl = angle + uTime * omega + 3.6 / hr;
+
+                float rings = fbm(vec2(hr * 2.6 - uTime * 0.14, swirl * 2.3));
+                float fine  = fbm(vec2(hr * 6.0, swirl * 4.8));
+                float density = smoothstep(1.46, 2.02, hr) * smoothstep(outerR, outerR * 0.36, hr);
+                density *= (0.42 + 0.76 * rings) * (0.65 + 0.45 * fine);
+
+                // Relativistic Doppler beaming
+                vec3 vel = normalize(vec3(-hit.z, 0.0, hit.x));
+                float doppler = dot(vel, -dir);
+                float boost = pow(clamp(1.0 + doppler * (0.42 + 0.22 * uSpin), 0.22, 2.45), 2.1);
+
+                // EHT 1.3mm Radio Interferometry Mode
+                if (uEhtMode > 0.01) {
+                  float ehtRing = exp(-pow((hr - 2.35) * 1.45, 2.0)) * (0.76 + 0.24 * rings);
+                  density = mix(density, ehtRing * 1.38, uEhtMode);
+                  boost = mix(boost, 0.85 + 0.55 * max(0.0, doppler + 0.35), uEhtMode);
+                }
+
+                vec3 coolCol = vec3(0.72, 0.18, 0.04);
+                vec3 midCol  = vec3(1.00, 0.58, 0.16);
+                vec3 hotCol  = vec3(1.00, 0.96, 0.88);
+                vec3 blueHot = vec3(0.35, 0.80, 1.00);
+
+                float heat = clamp((boost * 0.62) + (2.2 / hr) * 0.48, 0.0, 1.0);
+                vec3 diskCol = mix(coolCol, midCol, smoothstep(0.0, 0.55, heat));
+                diskCol = mix(diskCol, hotCol, smoothstep(0.50, 0.92, heat));
+                diskCol = mix(diskCol, blueHot, uDiskTemp * smoothstep(0.32, 1.0, heat) * 0.78);
+
+                vec3 ehtCol = mix(vec3(0.55, 0.12, 0.01), vec3(1.0, 0.62, 0.14), clamp(heat * 1.1, 0.0, 1.0));
+                diskCol = mix(diskCol, ehtCol, uEhtMode * 0.88);
+
+                accum += diskCol * density * boost * 0.86;
+              }
+            }
+
+            // Twin Relativistic Polar Jets
+            if (uJetIntensity > 0.01) {
+              float cylR = length(pos.xz);
+              float absY = abs(pos.y);
+              if (absY > 1.15 && absY < 10.5) {
+                float jetWidth = 0.13 + absY * 0.062;
+                float jetMask = exp(-pow(cylR / jetWidth, 2.0)) * smoothstep(10.5, 1.5, absY) * smoothstep(1.1, 2.0, absY);
+                float jetNoise = 0.65 + 0.35 * noise(vec2(absY * 2.2 - uTime * 3.5, atan(pos.z, pos.x) * 2.0));
+                accum += vec3(0.38, 0.82, 1.0) * jetMask * jetNoise * uJetIntensity * dt * 0.55;
+              }
+            }
+          }
+
+          vec3 color = accum;
+          if (!captured) {
+            color += sampleStars(dir) * (1.0 - uEhtMode * 0.75);
+          }
+
+          // Razor-sharp luminous Photon Ring (r ~ 1.48)
+          float photonRing = exp(-pow((minR - 1.48) * 14.0, 2.0)) * (1.0 - float(captured) * 0.35);
+          vec3 ringColor = mix(vec3(1.0, 0.86, 0.62), vec3(0.62, 0.88, 1.0), uDiskTemp * 0.65);
+          ringColor = mix(ringColor, vec3(1.0, 0.55, 0.12), uEhtMode * 0.82);
+          color += ringColor * photonRing * (0.68 * uRingGlow) * (1.0 - uEhtMode * 0.45);
+
+          color *= uExposure;
+          color = color / (1.0 + color * 0.68);
+          color = pow(max(color, 0.0), vec3(0.92));
+
+          gl_FragColor = vec4(color, 1.0);
+        }
+      `;
+
+      let program = null;
+      let uniforms = {};
+
+      function compileShader(type, src) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          console.error('GLSL compile error:', gl.getShaderInfoLog(shader));
+          gl.deleteShader(shader);
+          return null;
+        }
+        return shader;
+      }
+
+      if (gl) {
+        const vs = compileShader(gl.VERTEX_SHADER, vertexShaderSrc);
+        const fs = compileShader(gl.FRAGMENT_SHADER, fragmentShaderSrc);
+        if (vs && fs) {
+          program = gl.createProgram();
+          gl.attachShader(program, vs);
+          gl.attachShader(program, fs);
+          gl.linkProgram(program);
+          if (gl.getProgramParameter(program, gl.LINK_STATUS)) {
+            gl.useProgram(program);
+            const buf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+            const aPos = gl.getAttribLocation(program, 'aPos');
+            gl.enableVertexAttribArray(aPos);
+            gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+            [
+              'uResolution', 'uTime', 'uCamOffset', 'uZoom', 'uTilt', 'uYaw', 'uRoll',
+              'uDiskScale', 'uSpin', 'uDiskTemp', 'uJetIntensity', 'uEhtMode',
+              'uRingGlow', 'uExposure', 'uMouse'
+            ].forEach((name) => {
+              uniforms[name] = gl.getUniformLocation(program, name);
+            });
+          } else {
+            program = null;
+          }
+        }
+      }
+
+      if (!program) {
+        document.getElementById('webgl-fallback').classList.remove('hidden');
+      }
+
+      function resizeWebGL() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        bhCanvas.width = Math.floor(window.innerWidth * dpr);
+        bhCanvas.height = Math.floor(window.innerHeight * dpr);
+        if (gl) gl.viewport(0, 0, bhCanvas.width, bhCanvas.height);
+      }
+      resizeWebGL();
+      window.addEventListener('resize', resizeWebGL);
+
+      /* ===================================================================
+         2. 20 UNIQUE CAMERA & SHADER PRESETS
+      =================================================================== */
+      const slidePresets = [
+        // 1. Title Hero (Gargantua right-framed)
+        { offsetX: 0.24, offsetY: 0.0,  zoom: 9.0,  tilt: 0.16, yaw: 0.0,  roll: -0.14, diskScale: 1.0,  spin: 0.95, temp: 0.0,  jet: 0.0,  eht: 0.0, ringGlow: 1.15, exposure: 1.08 },
+        // 2. General Relativity & Schwarzschild
+        { offsetX: 0.28, offsetY: 0.02, zoom: 8.6,  tilt: 0.24, yaw: 0.15, roll: -0.06, diskScale: 0.92, spin: 0.70, temp: 0.12, jet: 0.0,  eht: 0.0, ringGlow: 1.30, exposure: 1.02 },
+        // 3. Stellar Evolution & Core Collapse (Hot blue-white)
+        { offsetX: 0.30, offsetY: 0.14, zoom: 8.8,  tilt: 0.22, yaw: -0.1, roll: 0.08,  diskScale: 1.05, spin: 1.45, temp: 0.90, jet: 0.35, eht: 0.0, ringGlow: 1.40, exposure: 1.15 },
+        // 4. Anatomy Hotspots (Left-centered crisp close-up)
+        { offsetX: -0.18, offsetY: 0.0, zoom: 7.4,  tilt: 0.14, yaw: 0.0,  roll: -0.05, diskScale: 1.0,  spin: 0.85, temp: 0.05, jet: 0.0,  eht: 0.0, ringGlow: 1.25, exposure: 1.05 },
+        // 5. Event Horizon & No-Hair Theorem
+        { offsetX: 0.32, offsetY: 0.08, zoom: 7.2,  tilt: 0.10, yaw: 0.2,  roll: 0.0,   diskScale: 0.80, spin: 0.55, temp: 0.0,  jet: 0.0,  eht: 0.0, ringGlow: 1.35, exposure: 0.92 },
+        // 6. Gravitational Lensing & Photon Ring (Close zoom on left)
+        { offsetX: -0.24, offsetY: 0.0, zoom: 5.6,  tilt: 0.09, yaw: 0.0,  roll: -0.08, diskScale: 1.05, spin: 0.80, temp: 0.08, jet: 0.0,  eht: 0.0, ringGlow: 1.65, exposure: 1.10 },
+        // 7. Accretion Disk & Relativistic Beaming (High spin right)
+        { offsetX: 0.26, offsetY: 0.0,  zoom: 7.8,  tilt: 0.12, yaw: 0.0,  roll: -0.16, diskScale: 1.15, spin: 1.85, temp: 0.22, jet: 0.0,  eht: 0.0, ringGlow: 1.15, exposure: 1.15 },
+        // 8. The Mass Spectrum (Interactive right)
+        { offsetX: 0.28, offsetY: 0.0,  zoom: 8.4,  tilt: 0.18, yaw: 0.0,  roll: -0.10, diskScale: 1.0,  spin: 0.95, temp: 0.0,  jet: 0.0,  eht: 0.0, ringGlow: 1.15, exposure: 1.05 },
+        // 9. Ultramassive Titans (Colossal zoomed-in disk)
+        { offsetX: 0.34, offsetY: 0.18, zoom: 6.2,  tilt: 0.20, yaw: 0.1,  roll: -0.06, diskScale: 1.25, spin: 0.55, temp: 0.0,  jet: 0.0,  eht: 0.0, ringGlow: 1.20, exposure: 1.00 },
+        // 10. Gravitational Time Dilation (Slider controlled)
+        { offsetX: 0.26, offsetY: 0.0,  zoom: 9.0,  tilt: 0.15, yaw: 0.0,  roll: -0.12, diskScale: 1.0,  spin: 1.05, temp: 0.10, jet: 0.0,  eht: 0.0, ringGlow: 1.20, exposure: 1.05 },
+        // 11. Tidal Forces & Spaghettification
+        { offsetX: 0.0,  offsetY: 0.22, zoom: 9.4,  tilt: 0.28, yaw: 0.0,  roll: 0.04,  diskScale: 0.95, spin: 1.15, temp: 0.15, jet: 0.0,  eht: 0.0, ringGlow: 1.10, exposure: 0.88 },
+        // 12. Kerr Metric & Frame Dragging (Fast spin + high tilt left)
+        { offsetX: -0.26, offsetY: 0.0, zoom: 8.6,  tilt: 0.32, yaw: 0.2,  roll: -0.18, diskScale: 1.05, spin: 2.35, temp: 0.35, jet: 0.25, eht: 0.0, ringGlow: 1.30, exposure: 1.12 },
+        // 13. Penrose Process & Relativistic Jets (Twin polar jets active)
+        { offsetX: 0.26, offsetY: 0.0,  zoom: 9.6,  tilt: 0.18, yaw: 0.0,  roll: -0.16, diskScale: 1.0,  spin: 2.15, temp: 0.30, jet: 1.55, eht: 0.0, ringGlow: 1.25, exposure: 1.12 },
+        // 14. Quasars & AGN (Blazing bright disk + jets)
+        { offsetX: 0.32, offsetY: 0.10, zoom: 9.2,  tilt: 0.22, yaw: -0.1, roll: 0.12,  diskScale: 1.20, spin: 1.95, temp: 0.50, jet: 1.25, eht: 0.0, ringGlow: 1.45, exposure: 1.22 },
+        // 15. Event Horizon Telescope (EHT 1.3mm Radio View left)
+        { offsetX: -0.26, offsetY: 0.0, zoom: 8.2,  tilt: 0.38, yaw: 0.0,  roll: 0.0,   diskScale: 1.0,  spin: 0.65, temp: 0.0,  jet: 0.0,  eht: 1.0, ringGlow: 1.10, exposure: 1.10 },
+        // 16. Gravitational Waves (Subtle deep-space backdrop)
+        { offsetX: -0.34, offsetY: -0.14, zoom: 12.5, tilt: 0.24, yaw: 0.1, roll: -0.08, diskScale: 0.90, spin: 0.90, temp: 0.20, jet: 0.0, eht: 0.0, ringGlow: 0.90, exposure: 0.72 },
+        // 17. Black Holes vs. Neutron Stars
+        { offsetX: 0.0,  offsetY: 0.26, zoom: 10.8, tilt: 0.20, yaw: 0.0,  roll: 0.0,   diskScale: 0.95, spin: 1.10, temp: 0.28, jet: 0.20, eht: 0.0, ringGlow: 1.00, exposure: 0.80 },
+        // 18. Hawking Radiation (Close-up curved horizon edge on right)
+        { offsetX: 0.48, offsetY: 0.0,  zoom: 4.8,  tilt: 0.06, yaw: 0.0,  roll: 0.0,   diskScale: 0.75, spin: 0.40, temp: 0.72, jet: 0.0,  eht: 0.0, ringGlow: 1.35, exposure: 0.75 },
+        // 19. Information Paradox & Quantum Gravity
+        { offsetX: 0.0,  offsetY: 0.24, zoom: 11.2, tilt: 0.18, yaw: 0.15, roll: -0.06, diskScale: 1.0,  spin: 0.75, temp: 0.45, jet: 0.0,  eht: 0.0, ringGlow: 1.25, exposure: 0.82 },
+        // 20. Epilogue (Wide pull-back with faint twin jets)
+        { offsetX: 0.0,  offsetY: 0.02, zoom: 14.2, tilt: 0.18, yaw: 0.0,  roll: -0.08, diskScale: 1.05, spin: 0.85, temp: 0.12, jet: 0.65, eht: 0.0, ringGlow: 1.15, exposure: 0.98 },
+      ];
+
+      const state = { ...slidePresets[0] };
+      const target = { ...slidePresets[0] };
+
+      /* ===================================================================
+         3. PRESENTATION NAVIGATION, OVERVIEW DRAWER & 3D PARALLAX
+      =================================================================== */
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const totalSlides = slides.length;
+      let currentSlide = 0;
+      let parallaxEnabled = true;
+
+      const mouse = { targetX: 0, targetY: 0, x: 0, y: 0 };
+
+      const counterBtn = document.getElementById('slide-counter-btn');
+      const hudTitleEl = document.getElementById('hud-slide-title');
+      const progressFill = document.getElementById('progress-fill');
+      const progressTrack = document.getElementById('progress-track');
+      const prevBtn = document.getElementById('prev-btn');
+      const nextBtn = document.getElementById('next-btn');
+      const overviewBtn = document.getElementById('overview-btn');
+      const overviewDrawer = document.getElementById('overview-drawer');
+      const overviewGrid = document.getElementById('overview-grid');
+      const closeOverviewBtn = document.getElementById('close-overview-btn');
+      const parallaxToggleBtn = document.getElementById('parallax-toggle');
+      const fullscreenBtn = document.getElementById('fullscreen-btn');
+      const startBtn = document.getElementById('start-btn');
+      const replayBtn = document.getElementById('replay-btn');
+
+      // Populate 20-Slide Overview Grid
+      const gridItems = slides.map((s, idx) => {
+        const title = s.dataset.title || `Slide ${idx + 1}`;
+        const btn = document.createElement('button');
+        btn.className = 'glass-panel rounded-xl p-3.5 text-left hover:border-amberAcc/70 transition cursor-pointer flex flex-col justify-between min-h-[84px]';
+        btn.innerHTML = `
+          <span class="font-mono text-[11px] font-bold text-amberAcc">${String(idx + 1).padStart(2, '0')}</span>
+          <span class="font-display text-lg font-bold uppercase text-ivory leading-tight mt-1">${title}</span>
+        `;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          goToSlide(idx);
+          toggleOverview(false);
+        });
+        overviewGrid.appendChild(btn);
+        return btn;
+      });
+
+      function toggleOverview(force) {
+        const shouldOpen = typeof force === 'boolean' ? force : !overviewDrawer.classList.contains('open');
+        overviewDrawer.classList.toggle('open', shouldOpen);
+      }
+
+      function updateHUD() {
+        counterBtn.textContent = `${String(currentSlide + 1).padStart(2, '0')} / ${String(totalSlides).padStart(2, '0')}`;
+        hudTitleEl.textContent = slides[currentSlide].dataset.title || '';
+        progressFill.style.width = `${((currentSlide + 1) / totalSlides) * 100}%`;
+        gridItems.forEach((item, i) => {
+          item.classList.toggle('border-amberAcc', i === currentSlide);
+          item.classList.toggle('bg-amberAcc/15', i === currentSlide);
+        });
+      }
+
+      function applySlideTarget(idx) {
+        const p = slidePresets[idx];
+        Object.assign(target, p);
+        if (window.innerWidth < 1024) {
+          target.offsetX = 0.0;
+        }
+        if (idx === 9) updateTimeDilationZoom();
+      }
+
+      function goToSlide(index) {
+        if (index < 0 || index >= totalSlides || index === currentSlide) return;
+        const dir = index > currentSlide ? 1 : -1;
+        const outgoing = slides[currentSlide];
+        const incoming = slides[index];
+
+        outgoing.classList.remove('active');
+        outgoing.classList.add(dir > 0 ? 'exiting-forward' : 'exiting-backward');
+        setTimeout(() => outgoing.classList.remove('exiting-forward', 'exiting-backward'), 880);
+
+        incoming.classList.add('active');
+        currentSlide = index;
+        applySlideTarget(index);
+        updateHUD();
+      }
+
+      const nextSlide = () => goToSlide(currentSlide + 1);
+      const prevSlide = () => goToSlide(currentSlide - 1);
+
+      prevBtn.addEventListener('click', (e) => { e.stopPropagation(); prevSlide(); });
+      nextBtn.addEventListener('click', (e) => { e.stopPropagation(); nextSlide(); });
+      startBtn.addEventListener('click', (e) => { e.stopPropagation(); goToSlide(1); });
+      replayBtn.addEventListener('click', (e) => { e.stopPropagation(); goToSlide(0); });
+      counterBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleOverview(); });
+      overviewBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleOverview(); });
+      closeOverviewBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleOverview(false); });
+
+      progressTrack.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const rect = progressTrack.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        goToSlide(Math.min(totalSlides - 1, Math.floor(ratio * totalSlides)));
+      });
+
+      // Keyboard Navigation
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (e.key === 'Escape' && overviewDrawer.classList.contains('open')) {
+          toggleOverview(false);
+          return;
+        }
+        if (e.key.toLowerCase() === 'g') {
+          e.preventDefault();
+          toggleOverview();
+          return;
+        }
+        if (overviewDrawer.classList.contains('open')) return;
+
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+          e.preventDefault();
+          nextSlide();
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          prevSlide();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          goToSlide(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          goToSlide(totalSlides - 1);
+        } else if (e.key.toLowerCase() === 'f') {
+          e.preventDefault();
+          toggleFullscreen();
+        }
+      });
+
+      // Touch Swipe Support
+      let touchStartX = 0, touchStartY = 0;
+      window.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].screenX;
+        touchStartY = e.changedTouches[0].screenY;
+      }, { passive: true });
+      window.addEventListener('touchend', (e) => {
+        if (overviewDrawer.classList.contains('open')) return;
+        const dx = e.changedTouches[0].screenX - touchStartX;
+        const dy = e.changedTouches[0].screenY - touchStartY;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy)) {
+          if (dx < 0) nextSlide();
+          else prevSlide();
+        }
+      }, { passive: true });
+
+      // Mouse Tracking
+      window.addEventListener('mousemove', (e) => {
+        mouse.targetX = (e.clientX / window.innerWidth - 0.5) * 2;
+        mouse.targetY = (e.clientY / window.innerHeight - 0.5) * 2;
+      });
+
+      // Parallax Toggle
+      parallaxToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        parallaxEnabled = !parallaxEnabled;
+        parallaxToggleBtn.textContent = parallaxEnabled ? '3D: ON' : '3D: OFF';
+        parallaxToggleBtn.classList.toggle('text-amberAcc', parallaxEnabled);
+        parallaxToggleBtn.classList.toggle('text-slateMuted', !parallaxEnabled);
+        if (!parallaxEnabled) {
+          document.querySelectorAll('.parallax-layer').forEach((el) => el.style.transform = 'translate3d(0,0,0)');
+          document.querySelectorAll('.scene-inner').forEach((el) => el.style.transform = 'rotateX(0deg) rotateY(0deg)');
+        }
+      });
+
+      function toggleFullscreen() {
+        try {
+          if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+          else document.exitFullscreen();
+        } catch (err) { /* ignore iframe restrictions */ }
+      }
+      fullscreenBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+
+      /* ===================================================================
+         4. SLIDE 4: INTERACTIVE ANATOMY HOTSPOTS
+      =================================================================== */
+      const anatomyInfo = {
+        horizon: {
+          tag: 'Causal Boundary', eq: 'R_s = 2GM / c²', title: 'Event Horizon',
+          desc: 'The spherical boundary of no return. Inside the Schwarzschild radius, escape velocity exceeds light speed and all future-directed paths point inward.',
+          radius: '1.0 R_s', phenom: 'Zero Escape',
+        },
+        singularity: {
+          tag: 'Quantum Gravity Core', eq: 'R_μνρσ R^μνρσ → ∞', title: 'Singularity',
+          desc: 'The central region where classical general relativity predicts infinite spacetime curvature and density, marking where quantum gravity must take over.',
+          radius: 'r → 0', phenom: 'Infinite Curvature',
+        },
+        photon: {
+          tag: 'Unstable Light Orbits', eq: 'r_ph = 1.5 R_s', title: 'Photon Sphere',
+          desc: 'A razor-thin shell where gravity bends light into unstable circular orbits—creating the bright photon ring hugging the black hole shadow.',
+          radius: '1.5 R_s', phenom: 'Orbiting Photons',
+        },
+        isco: {
+          tag: 'Orbital Stability Limit', eq: 'r_ISCO = 3.0 R_s', title: 'Innermost Stable Circular Orbit',
+          desc: 'The closest distance where matter can stably orbit a non-rotating black hole. Inside 3 R_s, infalling gas plunges rapidly toward the horizon.',
+          radius: '3.0 R_s', phenom: 'Plunge Region',
+        },
+        disk: {
+          tag: 'Relativistic Plasma', eq: 'T ~ 10⁷ – 10⁹ K', title: 'Accretion Disk',
+          desc: 'Infalling matter spirals inward in differential Keplerian orbits. Relativistic Doppler beaming makes the approaching side incandescent white-gold.',
+          radius: '> 3.0 R_s', phenom: 'Doppler Beaming',
+        },
+      };
+
+      const hotspotPins = document.querySelectorAll('#anatomy-stage .hotspot-pin');
+      const aTag = document.getElementById('anatomy-tag');
+      const aEq = document.getElementById('anatomy-eq');
+      const aTitle = document.getElementById('anatomy-title');
+      const aDesc = document.getElementById('anatomy-desc');
+      const aRadius = document.getElementById('anatomy-radius');
+      const aPhenom = document.getElementById('anatomy-phenom');
+
+      function selectAnatomy(key) {
+        const d = anatomyInfo[key];
+        if (!d) return;
+        aTag.textContent = d.tag;
+        aEq.textContent = d.eq;
+        aTitle.textContent = d.title;
+        aDesc.textContent = d.desc;
+        aRadius.textContent = d.radius;
+        aPhenom.textContent = d.phenom;
+        hotspotPins.forEach((pin) => pin.classList.toggle('active', pin.dataset.part === key));
+      }
+
+      hotspotPins.forEach((pin) => {
+        pin.addEventListener('click', (e) => { e.stopPropagation(); selectAnatomy(pin.dataset.part); });
+        pin.addEventListener('mouseenter', () => selectAnatomy(pin.dataset.part));
+      });
+
+      /* ===================================================================
+         5. SLIDE 8: 5-TIER INTERACTIVE MASS SPECTRUM
+      =================================================================== */
+      const massProfiles = {
+        primordial:   { label: 'PRIMORDIAL (Hypothetical Early Universe)', zoom: 14.5, spin: 2.2,  temp: 0.95, diskScale: 0.72 },
+        stellar:      { label: 'STELLAR-MASS (Cygnus X-1)',               zoom: 12.0, spin: 1.75, temp: 0.70, diskScale: 0.88 },
+        intermediate: { label: 'INTERMEDIATE-MASS (GW190521)',            zoom: 10.0, spin: 1.25, temp: 0.32, diskScale: 0.95 },
+        supermassive: { label: 'SUPERMASSIVE (Sgr A* / M87*)',            zoom: 8.4,  spin: 0.95, temp: 0.0,  diskScale: 1.00 },
+        ultramassive: { label: 'ULTRAMASSIVE (TON 618 / Phoenix A*)',     zoom: 6.2,  spin: 0.60, temp: 0.0,  diskScale: 1.22 },
+      };
+
+      const massCards = document.querySelectorAll('#mass-list .mass-card');
+      const massLabelEl = document.getElementById('mass-active-label');
+
+      massCards.forEach((card) => {
+        card.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const prof = massProfiles[card.dataset.mass];
+          if (!prof) return;
+          massCards.forEach((c) => c.classList.toggle('active', c === card));
+          massLabelEl.textContent = prof.label;
+          target.zoom = prof.zoom;
+          target.spin = prof.spin;
+          target.temp = prof.temp;
+          target.diskScale = prof.diskScale;
+        });
+      });
+
+      /* ===================================================================
+         6. SLIDE 10: TIME DILATION SLIDER + LIVE WEBGL CAMERA PUSH-IN
+      =================================================================== */
+      const dilationSlider = document.getElementById('dilation-slider');
+      const distReadout = document.getElementById('distance-readout');
+      const clockFarEl = document.getElementById('clock-far');
+      const clockNearEl = document.getElementById('clock-near');
+      const rateNearEl = document.getElementById('rate-near');
+
+      let rRatio = parseFloat(dilationSlider.value);
+      let farSeconds = 0;
+      let nearSeconds = 0;
+
+      function updateTimeDilationZoom() {
+        const norm = (rRatio - 1.02) / (10.0 - 1.02);
+        target.zoom = 4.6 + norm * 7.8;
+      }
+
+      dilationSlider.addEventListener('input', (e) => {
+        e.stopPropagation();
+        rRatio = parseFloat(e.target.value);
+        distReadout.textContent = `r = ${rRatio.toFixed(2)} R_s`;
+        if (currentSlide === 9) updateTimeDilationZoom();
+      });
+
+      function formatClock(sec) {
+        const m = Math.floor(sec / 60);
+        const s = (sec % 60).toFixed(1).padStart(4, '0');
+        return `${String(m).padStart(2, '0')}:${s}`;
+      }
+
+      /* ===================================================================
+         7. SLIDE 15: EHT 1.3MM RADIO VIEW TOGGLE
+      =================================================================== */
+      const ehtRadioBtn = document.getElementById('eht-radio-btn');
+      const ehtFullBtn = document.getElementById('eht-full-btn');
+
+      function setEhtMode(isRadio) {
+        target.eht = isRadio ? 1.0 : 0.0;
+        ehtRadioBtn.className = isRadio
+          ? 'px-3 py-1 rounded-md font-mono text-[11px] bg-amberAcc text-obsidian font-bold cursor-pointer transition'
+          : 'px-3 py-1 rounded-md font-mono text-[11px] text-slate-300 hover:text-white cursor-pointer transition';
+        ehtFullBtn.className = !isRadio
+          ? 'px-3 py-1 rounded-md font-mono text-[11px] bg-amberAcc text-obsidian font-bold cursor-pointer transition'
+          : 'px-3 py-1 rounded-md font-mono text-[11px] text-slate-300 hover:text-white cursor-pointer transition';
+      }
+      ehtRadioBtn.addEventListener('click', (e) => { e.stopPropagation(); setEhtMode(true); });
+      ehtFullBtn.addEventListener('click', (e) => { e.stopPropagation(); setEhtMode(false); });
+
+      /* ===================================================================
+         8. SLIDE 16: LIVE LIGO BINARY INSPIRAL & CHIRP WAVEFORM CANVAS
+      =================================================================== */
+      const ligoCanvas = document.getElementById('ligo-canvas');
+      const ligoCtx = ligoCanvas.getContext('2d');
+
+      function renderLigoScene(now) {
+        const rect = ligoCanvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        if (ligoCanvas.width !== Math.floor(rect.width) || ligoCanvas.height !== Math.floor(rect.height)) {
+          ligoCanvas.width = Math.floor(rect.width);
+          ligoCanvas.height = Math.floor(rect.height);
+        }
+        const w = ligoCanvas.width;
+        const h = ligoCanvas.height;
+        ligoCtx.clearRect(0, 0, w, h);
+
+        const cx = w * 0.5;
+        const cy = h * 0.36;
+        const cycle = (now * 0.00028) % 1.0;
+        const sep = Math.max(0, (1.0 - cycle * 1.18)) * 42;
+        const angle = now * (0.004 + cycle * 0.012);
+
+        for (let r = 0; r < 5; r++) {
+          const rad = ((now * 0.048 + r * 30) % 155) + 14;
+          const alpha = Math.max(0, 1 - rad / 160) * 0.32;
+          ligoCtx.beginPath();
+          ligoCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ligoCtx.strokeStyle = `rgba(56, 189, 248, ${alpha})`;
+          ligoCtx.lineWidth = 1.25;
+          ligoCtx.stroke();
+        }
+
+        const b1x = cx + Math.cos(angle) * sep;
+        const b1y = cy + Math.sin(angle) * sep * 0.62;
+        const b2x = cx - Math.cos(angle) * sep;
+        const b2y = cy - Math.sin(angle) * sep * 0.62;
+
+        [[b1x, b1y, 9], [b2x, b2y, 7.5]].forEach(([bx, by, br]) => {
+          ligoCtx.beginPath();
+          ligoCtx.arc(bx, by, br, 0, Math.PI * 2);
+          ligoCtx.fillStyle = '#040508';
+          ligoCtx.fill();
+          ligoCtx.strokeStyle = '#F59E0B';
+          ligoCtx.lineWidth = 1.6;
+          ligoCtx.stroke();
+        });
+
+        const waveY = h * 0.78;
+        ligoCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ligoCtx.beginPath();
+        ligoCtx.moveTo(0, waveY);
+        ligoCtx.lineTo(w, waveY);
+        ligoCtx.stroke();
+
+        ligoCtx.beginPath();
+        const phase = now * 0.005;
+        for (let x = 0; x < w; x++) {
+          const u = x / w;
+          let amp = 0, freq = 14;
+          if (u < 0.74) {
+            amp = Math.pow(u / 0.74, 2.2) * (h * 0.16);
+            freq = 12 + u * 54;
+          } else {
+            amp = Math.exp(-(u - 0.74) * 18) * (h * 0.16);
+            freq = 66;
+          }
+          const y = waveY + Math.sin(u * freq - phase) * amp;
+          if (x === 0) ligoCtx.moveTo(x, y);
+          else ligoCtx.lineTo(x, y);
+        }
+        ligoCtx.strokeStyle = '#38BDF8';
+        ligoCtx.lineWidth = 2;
+        ligoCtx.stroke();
+      }
+
+      /* ===================================================================
+         9. SLIDE 18: HAWKING RADIATION PARTICLE-PAIR OVERLAY
+      =================================================================== */
+      const hawkCanvas = document.getElementById('hawking-canvas');
+      const hawkCtx = hawkCanvas.getContext('2d');
+      const pairs = Array.from({ length: 26 }, () => ({
+        angle: (Math.random() - 0.5) * 1.45 + Math.PI,
+        progress: Math.random(),
+        speed: 0.003 + Math.random() * 0.004,
+      }));
+
+      function renderHawkingPairs() {
+        const rect = hawkCanvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        if (hawkCanvas.width !== Math.floor(rect.width) || hawkCanvas.height !== Math.floor(rect.height)) {
+          hawkCanvas.width = Math.floor(rect.width);
+          hawkCanvas.height = Math.floor(rect.height);
+        }
+        const w = hawkCanvas.width;
+        const h = hawkCanvas.height;
+        hawkCtx.clearRect(0, 0, w, h);
+
+        const cx = w * 0.86;
+        const cy = h * 0.50;
+        const rH = Math.min(w, h) * 0.34;
+
+        pairs.forEach((p) => {
+          p.progress += p.speed;
+          if (p.progress > 1) {
+            p.progress = 0;
+            p.angle = (Math.random() - 0.5) * 1.45 + Math.PI;
+          }
+          const alpha = Math.sin(p.progress * Math.PI);
+          const rOut = rH + 6 + p.progress * 155;
+          const ox = cx + Math.cos(p.angle) * rOut;
+          const oy = cy + Math.sin(p.angle) * rOut;
+
+          const rIn = Math.max(10, rH - 4 - p.progress * 90);
+          const ix = cx + Math.cos(p.angle + 0.06) * rIn;
+          const iy = cy + Math.sin(p.angle + 0.06) * rIn;
+
+          hawkCtx.globalAlpha = alpha * 0.9;
+          hawkCtx.fillStyle = '#38BDF8';
+          hawkCtx.beginPath();
+          hawkCtx.arc(ox, oy, 2.8, 0, Math.PI * 2);
+          hawkCtx.fill();
+
+          hawkCtx.fillStyle = '#F59E0B';
+          hawkCtx.beginPath();
+          hawkCtx.arc(ix, iy, 2.2, 0, Math.PI * 2);
+          hawkCtx.fill();
+        });
+        hawkCtx.globalAlpha = 1;
+      }
+
+      /* ===================================================================
+         10. MASTER 60 FPS ANIMATION LOOP
+      =================================================================== */
+      let lastTime = performance.now();
+
+      function animate(now) {
+        const dt = Math.min(0.1, (now - lastTime) / 1000);
+        lastTime = now;
+
+        mouse.x += (mouse.targetX - mouse.x) * 0.065;
+        mouse.y += (mouse.targetY - mouse.y) * 0.065;
+
+        const k = 0.065;
+        for (const key in state) {
+          state[key] += (target[key] - state[key]) * k;
+        }
+
+        if (gl && program) {
+          gl.uniform2f(uniforms.uResolution, bhCanvas.width, bhCanvas.height);
+          gl.uniform1f(uniforms.uTime, now * 0.001);
+          gl.uniform2f(uniforms.uCamOffset, state.offsetX, state.offsetY);
+          gl.uniform1f(uniforms.uZoom, state.zoom);
+          gl.uniform1f(uniforms.uTilt, state.tilt);
+          gl.uniform1f(uniforms.uYaw, state.yaw);
+          gl.uniform1f(uniforms.uRoll, state.roll);
+          gl.uniform1f(uniforms.uDiskScale, state.diskScale);
+          gl.uniform1f(uniforms.uSpin, state.spin);
+          gl.uniform1f(uniforms.uDiskTemp, state.temp);
+          gl.uniform1f(uniforms.uJetIntensity, state.jet);
+          gl.uniform1f(uniforms.uEhtMode, state.eht);
+          gl.uniform1f(uniforms.uRingGlow, state.ringGlow);
+          gl.uniform1f(uniforms.uExposure, state.exposure);
+          gl.uniform2f(uniforms.uMouse, parallaxEnabled ? mouse.x : 0.0, parallaxEnabled ? mouse.y : 0.0);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+
+        if (parallaxEnabled) {
+          const activeSlide = slides[currentSlide];
+          const inner = activeSlide.querySelector('.scene-inner');
+          if (inner) {
+            inner.style.transform = `rotateY(${mouse.x * 1.9}deg) rotateX(${-mouse.y * 1.5}deg)`;
+          }
+          activeSlide.querySelectorAll('.parallax-layer').forEach((layer) => {
+            const depth = parseFloat(layer.dataset.depth || '0.3');
+            layer.style.transform = `translate3d(${mouse.x * depth * 18}px, ${mouse.y * depth * 13}px, ${depth * 22}px)`;
+          });
+        }
+
+        if (currentSlide === 9) {
+          const factor = Math.sqrt(Math.max(0.01, 1 - 1 / rRatio));
+          farSeconds += dt;
+          nearSeconds += dt * factor;
+          clockFarEl.textContent = formatClock(farSeconds);
+          clockNearEl.textContent = formatClock(nearSeconds);
+          rateNearEl.textContent = `${factor.toFixed(3)}x proper rate`;
+        } else if (currentSlide === 15) {
+          renderLigoScene(now);
+        } else if (currentSlide === 17) {
+          renderHawkingPairs();
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = function () {
+        applySlideTarget(0);
+        updateHUD();
+        selectAnatomy('horizon');
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
